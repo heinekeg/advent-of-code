@@ -70,7 +70,7 @@ impl Choice {
 }
 
 fn part1(input: &str) {
-    let fights = input.split("\n").map(|line| {
+    let fights = input.lines().map(|line| {
         let choices: Vec<&str> = line.split(" ").collect();
         let a = choices[0];
         let b = choices[1];
@@ -97,7 +97,7 @@ fn part1(input: &str) {
 
 fn part2(input: &str) {
     let total: i32 = input
-        .split("\n")
+        .lines()
         .map(|line| {
             let choices: Vec<&str> = line.split(" ").collect();
             let a = choices[0];
