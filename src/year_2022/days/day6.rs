@@ -14,7 +14,7 @@ fn part2(input: &str) {
 }
 
 pub fn run() {
-    let input = input_reader::read_input_file(2022, 4);
+    let input = input_reader::read_input_file(2022, 6);
     part1(&input);
     part2(&input);
 }
