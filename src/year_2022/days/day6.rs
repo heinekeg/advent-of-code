@@ -1,4 +1,4 @@
-use itertools::Itertools;
+
 
 #[path = "../../input_reader.rs"]
 mod input_reader;
@@ -8,7 +8,7 @@ fn part1(input: &str) {
     println!("Part1: {:?}", result);
 }
 
-fn part2(input: &str) {
+fn part2(_input: &str) {
     // let result = ;
     // println!("Part2: {}", result);
 }
