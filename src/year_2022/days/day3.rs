@@ -1,6 +1,6 @@
 use itertools::Itertools;
 
-#[path = "../../input_reader.rs"]
+#[path = "../input_reader.rs"]
 mod input_reader;
 
 fn part1(input: &str) {
@@ -39,7 +39,7 @@ fn part2(input: &str) {
 }
 
 pub fn run() {
-    let input = input_reader::read_input_file(2022, 3);
+    let input = input_reader::read_input_file(3);
     part1(&input);
     part2(&input);
 }

@@ -1,6 +1,6 @@
 use itertools::Itertools;
 use std::ops::RangeInclusive;
-#[path = "../../input_reader.rs"]
+#[path = "../input_reader.rs"]
 mod input_reader;
 
 fn solver(input: &str, cond: fn(RangeInclusive<u32>, RangeInclusive<u32>) -> bool) -> u32 {
@@ -44,7 +44,7 @@ fn part2(input: &str) {
 }
 
 pub fn run() {
-    let input = input_reader::read_input_file(2022, 4);
+    let input = input_reader::read_input_file(4);
     part1(&input);
     part2(&input);
 }

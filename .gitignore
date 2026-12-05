@@ -1,1 +1,5 @@
 /target
+/src/year_*/target
+__pycache__/
+/.aoc-session
+.env

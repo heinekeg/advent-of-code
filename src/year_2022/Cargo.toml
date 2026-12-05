@@ -1,0 +1,14 @@
+[package]
+name = "aoc-2022"
+version = "0.1.0"
+edition = "2021"
+autobins = false
+
+# Cargo auto-discovery wants src/main.rs under the manifest.
+# This layout keeps days/ there, so declare the bin explicitly.
+[[bin]]
+name = "aoc-2022"
+path = "main.rs"
+
+[dependencies]
+itertools = "0.10.5"

@@ -1,0 +1,27 @@
+# How days in this year run. The root harness (aoc.py) reads this file.
+#
+#   lang     free-form label, shown by `aoc.py list`
+#   ext      solver source extension, used by `aoc.py list`, `--all`, `new`
+#   cwd      dir to run from, relative to the repo root. Default ".".
+#   run      command template. "{year}" and "{day}" are substituted.
+#            String, or list of argv tokens (list = no shell quoting).
+#   template boilerplate source for `aoc.py new`. A file = the solver body,
+#            written to days/day<day>.<ext> (the name comes from ext, not
+#            from the template file's own name). A directory mirrors the
+#            year layout, expanding the path's {day} tokens.
+#   hint     lines printed after `new`, for steps a template cannot do.
+#
+# The Go module is the year, so the run command takes only the day.
+# `go run .` runs with cwd = this dir, so days/dayN.data resolves as-is.
+# The template is a plain file (no .go, no {day} in its name), so the go
+# tools ignore it: `go build`/`go vet`/`gofmt` only read *.go files. The
+# day number and the .go suffix come from ext at `new` time.
+
+lang = "go"
+ext = "go"
+cwd = "src/year_2026"
+template = "template"
+hint = [
+  "then add to {dir}/days/days.go:  case {day}:",
+]
+run = ["go", "run", ".", "{day}"]

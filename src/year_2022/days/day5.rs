@@ -7,7 +7,7 @@ struct Command {
     to: usize,
 }
 
-#[path = "../../input_reader.rs"]
+#[path = "../input_reader.rs"]
 mod input_reader;
 
 fn part1(stacks: &mut Vec<VecDeque<char>>, commands: Vec<Command>) {
@@ -44,7 +44,7 @@ fn part2(stacks: &mut Vec<VecDeque<char>>, commands: Vec<Command>) {
 }
 
 pub fn run() {
-    let input = input_reader::read_input_file(2022, 5);
+    let input = input_reader::read_input_file(5);
     let number_of_stacks = (input.lines().nth(0).unwrap().len() + 1) / 4;
     let mut stacks: Vec<VecDeque<char>> = Vec::with_capacity(number_of_stacks);
     for _ in 0..number_of_stacks {

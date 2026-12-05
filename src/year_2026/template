@@ -1,0 +1,18 @@
+package days
+
+import "fmt"
+
+// Replace the TODO bodies. Delete helpers you do not need.
+func day{day}Part1(input string) int {
+	return 0
+}
+
+func day{day}Part2(input string) int {
+	return 0
+}
+
+func Day{day}() {
+	input := ReadInputFile({day})
+	fmt.Println("Part 1:", day{day}Part1(input))
+	fmt.Println("Part 2:", day{day}Part2(input))
+}

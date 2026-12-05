@@ -1,0 +1,18 @@
+#[path = "../input_reader.rs"]
+mod input_reader;
+
+fn part1(input: &str) {
+    let _ = input;
+    println!("Part 1: TODO");
+}
+
+fn part2(input: &str) {
+    let _ = input;
+    println!("Part 2: TODO");
+}
+
+pub fn run() {
+    let input = input_reader::read_input_file({day});
+    part1(&input);
+    part2(&input);
+}

@@ -1,6 +1,6 @@
 
 
-#[path = "../../input_reader.rs"]
+#[path = "../input_reader.rs"]
 mod input_reader;
 
 fn part1(input: &str) {
@@ -14,7 +14,7 @@ fn part2(_input: &str) {
 }
 
 pub fn run() {
-    let input = input_reader::read_input_file(2022, 4);
+    let input = input_reader::read_input_file(20);
     part1(&input);
     part2(&input);
 }

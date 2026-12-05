@@ -1,9 +1,14 @@
-[package]
-name = "advent-of-code"
-version = "0.1.0"
-edition = "2021"
+# Virtual workspace: no package here, it only groups the Rust years.
+#
+# rust-analyzer starts at the repo root and runs `cargo metadata` there.
+# Each year is its own package (src/year_<YEAR>/Cargo.toml), so with no
+# root manifest rust-analyzer reports "Failed to load workspaces" and
+# Rust IntelliSense goes dead. This file gives it a workspace to load.
+#
+# List Rust years explicitly. A glob (src/year_*) fails: `cargo metadata`
+# errors on Go/Python years, which have no Cargo.toml.
+# Add a member when a new year uses Cargo.
 
-# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
-
-[dependencies]
-itertools = "0.10.5"
+[workspace]
+members = ["src/year_2022"]
+resolver = "2"
