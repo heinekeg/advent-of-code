@@ -133,8 +133,12 @@ def load_year(year: int) -> YearConfig:
 def known_years() -> list[int]:
     years = []
     for path in ROOT.glob("src/year_*"):
-        if (path / "aoc.toml").is_file():
+        if not (path / "aoc.toml").is_file():
+            continue
+        try:
             years.append(int(path.name.removeprefix("year_")))
+        except ValueError:
+            continue
     return sorted(years)
 
 
@@ -354,6 +358,22 @@ def http_post(path: str, session: str, data: bytes) -> tuple[int, bytes, dict]:
     return _request_with_retry("POST", path, session, data)
 
 
+def _retry_wait(header: str | None) -> float:
+    """Seconds to wait for a 429: Retry-After as seconds or an HTTP date."""
+    if header is None:
+        return 5.0
+    try:
+        return max(0.0, float(header))
+    except ValueError:
+        pass
+    try:
+        when = dt.datetime.strptime(header, "%a, %d %b %Y %H:%M:%S GMT").replace(
+            tzinfo=dt.timezone.utc)
+        return max(0.0, (when - dt.datetime.now(dt.timezone.utc)).total_seconds())
+    except ValueError:
+        return 5.0
+
+
 def _request_with_retry(method: str, path: str, session: str,
                         data: bytes | None = None, attempts: int = 3):
     """Request with Retry-After backoff on 429."""
@@ -361,11 +381,7 @@ def _request_with_retry(method: str, path: str, session: str,
         status, body, headers = _request(method, path, session, data)
         if status != 429 or attempt == attempts - 1:
             return status, body, headers
-        retry_after = headers.get("Retry-After")
-        try:
-            wait = float(retry_after) if retry_after is not None else 5.0
-        except ValueError:
-            wait = 5.0
+        wait = _retry_wait(headers.get("Retry-After"))
         time.sleep(wait)
     return status, body, headers
 
@@ -467,7 +483,7 @@ def _fetch_day(cfg: YearConfig, day: int, force: bool, dry_run: bool,
 
 def cmd_fetch(args: argparse.Namespace) -> int:
     cfg = load_year(args.year)
-    days = list(range(1, args.through + 1)) if args.through else [check_day(args.day)]
+    days = list(range(1, args.through + 1)) if args.through else [args.day]
     session = None
     problems: list[str] = []
     for day in days:
@@ -876,8 +892,10 @@ def build_parser() -> argparse.ArgumentParser:
         "credential; never commit it. ./.aoc-session is gitignored.",
     )
     add_year(fet)
-    fet.add_argument("day", type=day_type, nargs="?")
-    fet.add_argument("--through", type=day_type, help="fetch days 1..N")
+    day_group = fet.add_mutually_exclusive_group(required=True)
+    day_group.add_argument("day", type=day_type, nargs="?", help="one day")
+    day_group.add_argument("--through", type=day_type, metavar="N",
+                           help="fetch days 1..N")
     fet.add_argument("--force", action="store_true", help="overwrite existing files")
     fet.add_argument("--dry-run", action="store_true", help="print the URLs")
     fet.set_defaults(fn=cmd_fetch)
