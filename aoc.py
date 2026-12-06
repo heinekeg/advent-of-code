@@ -17,6 +17,7 @@ Commands:
   aoc.py data <year> <day>       print the local .data file
   aoc.py fetch <year> <day>      download .data and .puzzle
   aoc.py fetch <year> --through N   fetch days 1..N
+  aoc.py submit <year> <day> <part> <answer>   submit an answer
 
 Auth: env AOC_SESSION, then ./.aoc-session, then macOS keychain
 (service "adventofcode.com"). The session cookie is a full account
@@ -36,6 +37,7 @@ import sys
 import time
 import tomllib
 import urllib.error
+import urllib.parse
 import urllib.request
 import zoneinfo
 from pathlib import Path
@@ -315,17 +317,20 @@ def cat_file(path: Path) -> int:
 _last_request = 0.0
 
 
-def http_get(path: str, session: str) -> tuple[int, bytes, dict]:
-    """GET one Advent of Code path. Keeps the request rate under the limit."""
+def _request(method: str, path: str, session: str,
+             data: bytes | None = None) -> tuple[int, bytes, dict]:
+    """One Advent of Code request, rate-limited."""
     global _last_request
     gap = MIN_GAP - (time.monotonic() - _last_request)
     if gap > 0:
         time.sleep(gap)
 
+    headers = {"User-Agent": UA, "Accept": "text/plain, text/html",
+               "Cookie": f"session={session}"}
+    if data is not None:
+        headers["Content-Type"] = "application/x-www-form-urlencoded"
     req = urllib.request.Request(
-        BASE + path,
-        headers={"User-Agent": UA, "Accept": "text/plain, text/html",
-                 "Cookie": f"session={session}"},
+        BASE + path, data=data, headers=headers, method=method,
     )
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
@@ -334,6 +339,35 @@ def http_get(path: str, session: str) -> tuple[int, bytes, dict]:
     except urllib.error.HTTPError as exc:
         _last_request = time.monotonic()
         return exc.code, exc.read(), dict(exc.headers)
+
+
+def http_get(path: str, session: str) -> tuple[int, bytes, dict]:
+    """GET one Advent of Code path. Keeps the request rate under the limit."""
+    return _request("GET", path, session)
+
+
+def http_post(path: str, session: str, data: bytes) -> tuple[int, bytes, dict]:
+    """POST one Advent of Code path. Keeps the request rate under the limit."""
+    return _request("POST", path, session, data)
+
+
+def known_answer(page: str, part: int) -> str | None:
+    """The answer recorded for `part` on a puzzle page, or None if unsolved."""
+    needle = "Your puzzle answer was <code>"
+    seen = 0
+    rest = page
+    while True:
+        idx = rest.find(needle)
+        if idx == -1:
+            return None
+        after = rest[idx + len(needle):]
+        close = after.find("</code>")
+        if close == -1:
+            return None
+        seen += 1
+        if seen == part:
+            return after[:close]
+        rest = after[close:]
 
 
 def resolve_session() -> str:
@@ -423,6 +457,52 @@ def cmd_fetch(args: argparse.Namespace) -> int:
     for problem in problems:
         print(problem, file=sys.stderr)
     return 1 if problems else 0
+
+
+def _part_arg(text: str) -> int:
+    """Parse "1", "2", "Part 1", "part 2" -> 1 or 2."""
+    m = re.match(r"^\s*(?:part\s*)?([12])\s*$", text, re.IGNORECASE)
+    if not m:
+        raise SystemExit(f"part must be 1 or 2 (got {text!r})")
+    return int(m.group(1))
+
+
+def cmd_submit(args: argparse.Namespace) -> int:
+    check_day(args.day)
+    part = _part_arg(args.part)
+    answer = args.answer
+    if answer is None:
+        buf = sys.stdin.read()
+        answer = buf.strip()
+    if not answer:
+        raise SystemExit("empty answer")
+    session = resolve_session()
+    # The puzzle page records "Your puzzle answer was <code>X</code>." for
+    # solved parts. If this part is already solved, verify locally instead of
+    # POSTing — so a wrong answer never overwrites a recorded one.
+    status, body, headers = http_get(f"/{args.year}/day/{args.day}", session)
+    err = describe_status(status, args.year, args.day, headers, body)
+    if err:
+        print(err, file=sys.stderr)
+        return 1
+    page = body.decode("utf-8", "replace")
+    known = known_answer(page, part)
+    if known is not None:
+        if known == answer:
+            print(f"ok  {args.year} day {args.day} part {part}")
+            return 0
+        print(f"mismatch  {args.year} day {args.day} part {part}", file=sys.stderr)
+        return 1
+    form = urllib.parse.urlencode({"level": str(part), "answer": answer}).encode()
+    status, body, headers = http_post(f"/{args.year}/day/{args.day}/answer", session, form)
+    err = describe_status(status, args.year, args.day, headers, body)
+    if err:
+        print(err, file=sys.stderr)
+        return 1
+    # AoC returns an HTML page; render the inner content minimally.
+    text = to_markdown(body.decode("utf-8", "replace"))
+    sys.stdout.write(text)
+    return 0
 
 
 def describe_status(status: int, year: int, day: int, headers: dict, body: bytes) -> str | None:
@@ -571,22 +651,75 @@ def _plain(node) -> str:
     return "".join(_plain(k) for k in node.kids)
 
 
+def _article_title(h2: _Node | None) -> str:
+    if h2 is None:
+        return ""
+    text = _inline_content(h2).strip()
+    # h2 inner text is wrapped in --- markers, e.g. "--- Day 1: ... ---"
+    text = re.sub(r"^---\s*", "", text)
+    text = re.sub(r"\s*---$", "", text)
+    return text.strip()
+
+
+def _article_answer(following: _Node | None) -> str:
+    if following is None or following.tag != "p":
+        return ""
+    text = _inline_content(following)
+    m = re.match(r"Your puzzle answer was (?P<ans>.+?)\.$", text)
+    if m:
+        ans = m.group("ans").strip()
+        # the answer is already wrapped in backticks by _inline (code -> `...`)
+        if not (ans.startswith("`") and ans.endswith("`")):
+            ans = f"`{ans}`"
+        return f"Your puzzle answer was {ans}.\n"
+    return ""
+
+
+def _render_article(article: _Node, following: _Node | None = None) -> str:
+    h2 = next(_walk(article, "h2"), None)
+    title = _article_title(h2)
+    body = _block_beyond(article, h2)
+    head = f"\\--- {title} ---\n----------\n\n" if title else ""
+    text = head + "".join(body).rstrip() + "\n"
+    answer = _article_answer(following)
+    if answer:
+        text = text.rstrip() + "\n\n" + answer
+    return text
+
+
 def to_markdown(page: str) -> str:
     """Advent of Code HTML -> markdown, matching the 2022 .puzzle files."""
     tree = _Tree()
     tree.feed(page)
-    article = next(_walk(tree.root, "article"), None)
-    if article is None:
+    # find the <main> that contains the articles
+    mains = list(_walk(tree.root, "main"))
+    main = mains[0] if mains else tree.root
+    children = main.kids
+    articles = [k for k in children if isinstance(k, _Node) and k.tag == "article"]
+    if not articles:
         raise SystemExit("puzzle page has no <article>; the WAF served a challenge page")
-
-    title = ""
-    h2 = next(_walk(article, "h2"), None)
-    if h2 is not None:
-        title = _inline_content(h2)
-
-    body = _block_beyond(article, h2)
-    head = f"\\--- {title} ---\n----------\n\n" if title else ""
-    return head + "".join(body).rstrip() + "\n"
+    parts = []
+    for i, art in enumerate(articles):
+        # the direct sibling that follows this article (before the next article)
+        # is this part's "Your puzzle answer" line.
+        following = None
+        seen_art = False
+        for k in children:
+            if k is art:
+                seen_art = True
+                continue
+            if seen_art:
+                if isinstance(k, _Node) and k.tag == "article":
+                    break
+                if isinstance(k, _Node) and k.tag == "p":
+                    following = k
+                    break
+                # ignore inter-node whitespace strings
+                if isinstance(k, str):
+                    continue
+                break
+        parts.append(_render_article(art, following).rstrip())
+    return "\n\n".join(parts) + "\n"
 
 
 def _block_beyond(article: _Node, h2: _Node | None) -> list[str]:
@@ -721,12 +854,28 @@ def build_parser() -> argparse.ArgumentParser:
     new.add_argument("--force", action="store_true", help="overwrite existing files")
     new.add_argument("--dry-run", action="store_true", help="print target paths")
     new.set_defaults(fn=cmd_new)
+
+    sub = command(
+        "submit", "submit an answer for one part",
+        "Submit an answer for one part of a day. If ANSWER is omitted it is\n"
+        "read from stdin. If the part is already solved, the answer is verified\n"
+        "locally against the recorded one instead of being POSTed.",
+        "examples:\n"
+        "  aoc.py submit 2022 1 1 64929    submit part 1 answer\n"
+        "  aoc.py submit 2026 1 Part 2   submit part 2, read answer from stdin\n"
+        "  echo 64929 | aoc.py submit 2026 1 1    pipe the answer",
+    )
+    add_year(sub)
+    sub.add_argument("day", type=day_type)
+    sub.add_argument("part", help="1, 2, 'Part 1', 'part 2', ...")
+    sub.add_argument("answer", nargs="?", default=None, help="answer; read from stdin if omitted")
+    sub.set_defaults(fn=cmd_submit)
     return ap
 
 
 def main(argv: list[str]) -> int:
     ap = build_parser()
-    commands = ("run", "list", "puzzle", "data", "fetch", "new")
+    commands = ("run", "list", "puzzle", "data", "fetch", "new", "submit")
     if not argv:
         ap.print_help()
         return 2
