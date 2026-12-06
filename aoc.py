@@ -7,17 +7,7 @@ coexist. The harness runs a year's command from that year's own dir
 (manifest key `cwd`), so the year's code never names its own year: the
 run command takes only the day.
 
-Commands:
-  aoc.py <year> <day>            run one day with the year's command
-  aoc.py run <year> <day>        same
-  aoc.py run <year> --all        run every day that has a solver
-  aoc.py list [year]             list years, and days inside a year
-  aoc.py new <year> <day>        generate boilerplate from the year template
-  aoc.py puzzle <year> <day>     print the local .puzzle text
-  aoc.py data <year> <day>       print the local .data file
-  aoc.py fetch <year> <day>      download .data and .puzzle
-  aoc.py fetch <year> --through N   fetch days 1..N
-  aoc.py submit <year> <day> <part> <answer>   submit an answer
+Commands: see `aoc.py --help`.
 
 Auth: env AOC_SESSION, then ./.aoc-session, then macOS keychain
 (service "adventofcode.com"). The session cookie is a full account
@@ -41,6 +31,7 @@ import urllib.parse
 import urllib.request
 import zoneinfo
 from pathlib import Path
+import shlex
 
 ROOT = Path(__file__).resolve().parent
 BASE = "https://adventofcode.com"
@@ -314,60 +305,77 @@ def cat_file(path: Path) -> int:
 
 # --------------------------------------------------------------------- fetch
 
-_last_request = 0.0
+class _Throttle:
+    """Rate-limits Advent of Code requests to one per MIN_GAP seconds."""
+
+    def __init__(self, gap: float = MIN_GAP) -> None:
+        self.gap = gap
+        self.last = 0.0
+
+    def wait(self) -> None:
+        gap = self.gap - (time.monotonic() - self.last)
+        if gap > 0:
+            time.sleep(gap)
+        self.last = time.monotonic()
+
+    def request(self, method: str, path: str, session: str,
+                data: bytes | None = None) -> tuple[int, bytes, dict]:
+        self.wait()
+        headers = {"User-Agent": UA, "Accept": "text/plain, text/html",
+                   "Cookie": f"session={session}"}
+        if data is not None:
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+        req = urllib.request.Request(
+            BASE + path, data=data, headers=headers, method=method,
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                return resp.status, resp.read(), dict(resp.headers)
+        except urllib.error.HTTPError as exc:
+            return exc.code, exc.read(), dict(exc.headers)
+
+
+_throttle = _Throttle()
 
 
 def _request(method: str, path: str, session: str,
              data: bytes | None = None) -> tuple[int, bytes, dict]:
     """One Advent of Code request, rate-limited."""
-    global _last_request
-    gap = MIN_GAP - (time.monotonic() - _last_request)
-    if gap > 0:
-        time.sleep(gap)
-
-    headers = {"User-Agent": UA, "Accept": "text/plain, text/html",
-               "Cookie": f"session={session}"}
-    if data is not None:
-        headers["Content-Type"] = "application/x-www-form-urlencoded"
-    req = urllib.request.Request(
-        BASE + path, data=data, headers=headers, method=method,
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            _last_request = time.monotonic()
-            return resp.status, resp.read(), dict(resp.headers)
-    except urllib.error.HTTPError as exc:
-        _last_request = time.monotonic()
-        return exc.code, exc.read(), dict(exc.headers)
+    return _throttle.request(method, path, session, data)
 
 
 def http_get(path: str, session: str) -> tuple[int, bytes, dict]:
     """GET one Advent of Code path. Keeps the request rate under the limit."""
-    return _request("GET", path, session)
+    return _request_with_retry("GET", path, session)
 
 
 def http_post(path: str, session: str, data: bytes) -> tuple[int, bytes, dict]:
     """POST one Advent of Code path. Keeps the request rate under the limit."""
-    return _request("POST", path, session, data)
+    return _request_with_retry("POST", path, session, data)
+
+
+def _request_with_retry(method: str, path: str, session: str,
+                        data: bytes | None = None, attempts: int = 3):
+    """Request with Retry-After backoff on 429."""
+    for attempt in range(attempts):
+        status, body, headers = _request(method, path, session, data)
+        if status != 429 or attempt == attempts - 1:
+            return status, body, headers
+        retry_after = headers.get("Retry-After")
+        try:
+            wait = float(retry_after) if retry_after is not None else 5.0
+        except ValueError:
+            wait = 5.0
+        time.sleep(wait)
+    return status, body, headers
 
 
 def known_answer(page: str, part: int) -> str | None:
     """The answer recorded for `part` on a puzzle page, or None if unsolved."""
-    needle = "Your puzzle answer was <code>"
-    seen = 0
-    rest = page
-    while True:
-        idx = rest.find(needle)
-        if idx == -1:
-            return None
-        after = rest[idx + len(needle):]
-        close = after.find("</code>")
-        if close == -1:
-            return None
-        seen += 1
-        if seen == part:
-            return after[:close]
-        rest = after[close:]
+    matches = re.findall(r"Your puzzle answer was\s*<code>([^<]+)</code>", page)
+    if len(matches) >= part:
+        return matches[part - 1]
+    return None
 
 
 def resolve_session() -> str:
@@ -410,70 +418,110 @@ def check_unlocked(year: int, day: int, force: bool) -> None:
         )
 
 
+def _fetch_day(cfg: YearConfig, day: int, force: bool, dry_run: bool,
+               session: str | None) -> tuple[list[str], str | None]:
+    """Fetch one day's .data and .puzzle. Returns (problems, session)."""
+    dpath, ppath = data_path(cfg.year, day), puzzle_path(cfg.year, day)
+    if dry_run:
+        print(f"GET /{cfg.year}/day/{day}/input  -> {rel(dpath)}")
+        print(f"GET /{cfg.year}/day/{day}       -> {rel(ppath)}")
+        return [], session
+    check_unlocked(cfg.year, day, force)
+    session = session or resolve_session()
+    dpath.parent.mkdir(parents=True, exist_ok=True)
+
+    problems: list[str] = []
+    want_data = force or not has_content(dpath)
+    want_puzzle = force or not has_content(ppath)
+
+    if want_data:
+        status, body, headers = http_get(f"/{cfg.year}/day/{day}/input", session)
+        err = describe_status(status, cfg.year, day, headers, body)
+        if not err and body.lstrip()[:1] == b"<":
+            err = ("200 with an HTML body. Advent of Code does that when the "
+                   "day is not yours to open, so the login page came back.")
+        if err:
+            problems.append(f"day {day} input: {err}")
+        else:
+            dpath.write_bytes(body)
+            print(f"{rel(dpath)}  {len(body)} bytes")
+
+    if want_puzzle:
+        status, body, headers = http_get(f"/{cfg.year}/day/{day}", session)
+        err = describe_status(status, cfg.year, day, headers, body)
+        if err:
+            problems.append(f"day {day} puzzle: {err}")
+        else:
+            try:
+                text = to_markdown(body.decode("utf-8", "replace"))
+            except ValueError as exc:
+                problems.append(f"day {day} puzzle: {exc}")
+            else:
+                ppath.write_text(text)
+                print(f"{rel(ppath)}  {len(text)} chars")
+
+    if not want_data and not want_puzzle:
+        print(f"day {day}: files exist, use --force to refetch")
+    return problems, session
+
+
 def cmd_fetch(args: argparse.Namespace) -> int:
     cfg = load_year(args.year)
     days = list(range(1, args.through + 1)) if args.through else [check_day(args.day)]
     session = None
-    problems = []
-
+    problems: list[str] = []
     for day in days:
-        dpath, ppath = data_path(cfg.year, day), puzzle_path(cfg.year, day)
-        if args.dry_run:
-            print(f"GET /{cfg.year}/day/{day}/input  -> {rel(dpath)}")
-            print(f"GET /{cfg.year}/day/{day}       -> {rel(ppath)}")
-            continue
-        check_unlocked(cfg.year, day, args.force)
-        session = session or resolve_session()
-        dpath.parent.mkdir(parents=True, exist_ok=True)
-
-        want_data = args.force or not has_content(dpath)
-        want_puzzle = args.force or not has_content(ppath)
-
-        if want_data:
-            status, body, headers = http_get(f"/{cfg.year}/day/{day}/input", session)
-            err = describe_status(status, cfg.year, day, headers, body)
-            if not err and body.lstrip()[:1] == b"<":
-                err = ("200 with an HTML body. Advent of Code does that when the "
-                       "day is not yours to open, so the login page came back.")
-            if err:
-                problems.append(f"day {day} input: {err}")
-                continue
-            dpath.write_bytes(body)
-            print(f"{rel(dpath)}  {len(body)} bytes")
-
-        if want_puzzle:
-            status, body, headers = http_get(f"/{cfg.year}/day/{day}", session)
-            err = describe_status(status, cfg.year, day, headers, body)
-            if err:
-                problems.append(f"day {day} puzzle: {err}")
-                continue
-            text = to_markdown(body.decode("utf-8", "replace"))
-            ppath.write_text(text)
-            print(f"{rel(ppath)}  {len(text)} chars")
-
-        if not want_data and not want_puzzle:
-            print(f"day {day}: files exist, use --force to refetch")
-
+        try:
+            day_problems, session = _fetch_day(
+                cfg, day, args.force, args.dry_run, session)
+            problems.extend(day_problems)
+        except SystemExit as exc:
+            problems.append(f"day {day}: {exc}")
     for problem in problems:
         print(problem, file=sys.stderr)
     return 1 if problems else 0
 
 
-def _part_arg(text: str) -> int:
+def part_type(text: str) -> int:
     """Parse "1", "2", "Part 1", "part 2" -> 1 or 2."""
     m = re.match(r"^\s*(?:part\s*)?([12])\s*$", text, re.IGNORECASE)
     if not m:
-        raise SystemExit(f"part must be 1 or 2 (got {text!r})")
+        raise argparse.ArgumentTypeError(f"part must be 1 or 2 (got {text!r})")
     return int(m.group(1))
+
+
+def _submit_verify(page: str, part: int, answer: str, year: int, day: int) -> int | None:
+    """Return 0/1 if the part is already solved, else None to POST."""
+    known = known_answer(page, part)
+    if known is None:
+        return None
+    if known == answer:
+        print(f"ok  {year} day {day} part {part}")
+        return 0
+    print(f"mismatch  {year} day {day} part {part}", file=sys.stderr)
+    return 1
+
+
+def _submit_post(session: str, year: int, day: int, part: int, answer: str) -> int:
+    form = urllib.parse.urlencode({"level": str(part), "answer": answer}).encode()
+    status, body, headers = http_post(f"/{year}/day/{day}/answer", session, form)
+    err = describe_status(status, year, day, headers, body)
+    if err:
+        print(err, file=sys.stderr)
+        return 1
+    text = to_markdown(body.decode("utf-8", "replace"))
+    sys.stdout.write(text)
+    return 0
 
 
 def cmd_submit(args: argparse.Namespace) -> int:
     check_day(args.day)
-    part = _part_arg(args.part)
+    part = args.part
     answer = args.answer
     if answer is None:
-        buf = sys.stdin.read()
-        answer = buf.strip()
+        if sys.stdin.isatty():
+            raise SystemExit("answer required: pass it as the last argument or pipe it on stdin")
+        answer = sys.stdin.read().strip()
     if not answer:
         raise SystemExit("empty answer")
     session = resolve_session()
@@ -486,23 +534,10 @@ def cmd_submit(args: argparse.Namespace) -> int:
         print(err, file=sys.stderr)
         return 1
     page = body.decode("utf-8", "replace")
-    known = known_answer(page, part)
-    if known is not None:
-        if known == answer:
-            print(f"ok  {args.year} day {args.day} part {part}")
-            return 0
-        print(f"mismatch  {args.year} day {args.day} part {part}", file=sys.stderr)
-        return 1
-    form = urllib.parse.urlencode({"level": str(part), "answer": answer}).encode()
-    status, body, headers = http_post(f"/{args.year}/day/{args.day}/answer", session, form)
-    err = describe_status(status, args.year, args.day, headers, body)
-    if err:
-        print(err, file=sys.stderr)
-        return 1
-    # AoC returns an HTML page; render the inner content minimally.
-    text = to_markdown(body.decode("utf-8", "replace"))
-    sys.stdout.write(text)
-    return 0
+    verified = _submit_verify(page, part, answer, args.year, args.day)
+    if verified is not None:
+        return verified
+    return _submit_post(session, args.year, args.day, part, answer)
 
 
 def describe_status(status: int, year: int, day: int, headers: dict, body: bytes) -> str | None:
@@ -514,11 +549,10 @@ def describe_status(status: int, year: int, day: int, headers: dict, body: bytes
         return (f"{year}/day/{day}: HTTP 400. Advent of Code returns this for a "
                 "missing session cookie, for a year it does not have, or for a "
                 "day whose input you have never opened in the browser.")
-    if status == 403:
-        snippet = re.sub(r"<[^>]+>", " ", body.decode("utf-8", "replace"))[:160]
-        return "403 blocked by Advent of Code (WAF). The session cookie is stale, or the request looks scripted. Re-copy the cookie." + f" Body: {' '.join(snippet.split())}"
     if status == 429:
         return f"429 rate limited. Retry-After: {headers.get('Retry-After', 'unknown')}. Wait, then refetch."
+    if status == 403:
+        return "403 blocked by Advent of Code (WAF). The session cookie is stale, or the request looks scripted. Re-copy the cookie."
     if status == 500:
         return (f"{year}/day/{day}: HTTP 500. Advent of Code returns this for a "
                 "session cookie it does not accept. Re-copy the cookie.")
@@ -697,28 +731,29 @@ def to_markdown(page: str) -> str:
     children = main.kids
     articles = [k for k in children if isinstance(k, _Node) and k.tag == "article"]
     if not articles:
-        raise SystemExit("puzzle page has no <article>; the WAF served a challenge page")
+        raise ValueError("puzzle page has no <article>; the WAF served a challenge page")
     parts = []
-    for i, art in enumerate(articles):
-        # the direct sibling that follows this article (before the next article)
-        # is this part's "Your puzzle answer" line.
-        following = None
-        seen_art = False
-        for k in children:
-            if k is art:
-                seen_art = True
-                continue
-            if seen_art:
-                if isinstance(k, _Node) and k.tag == "article":
-                    break
-                if isinstance(k, _Node) and k.tag == "p":
-                    following = k
-                    break
-                # ignore inter-node whitespace strings
-                if isinstance(k, str):
-                    continue
-                break
-        parts.append(_render_article(art, following).rstrip())
+    pending_article: _Node | None = None
+    pending_following: _Node | None = None
+    looking = False
+    for k in children:
+        if isinstance(k, _Node) and k.tag == "article":
+            if pending_article is not None:
+                parts.append(_render_article(pending_article, pending_following).rstrip())
+            pending_article = k
+            pending_following = None
+            looking = True
+            continue
+        if not looking:
+            continue
+        if isinstance(k, str):
+            continue
+        if isinstance(k, _Node) and k.tag == "p":
+            pending_following = k
+        # Any other node ends the search for this article's following sibling.
+        looking = False
+    if pending_article is not None:
+        parts.append(_render_article(pending_article, pending_following).rstrip())
     return "\n\n".join(parts) + "\n"
 
 
@@ -736,20 +771,27 @@ def _block_beyond(article: _Node, h2: _Node | None) -> list[str]:
 # ------------------------------------------------------------------ plumbing
 
 def shlex_join(cmd: list[str]) -> str:
-    import shlex
-
     return " ".join(shlex.quote(p) for p in cmd)
 
 
 def year_type(text: str) -> int:
-    year = int(text)
+    try:
+        year = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"year must be an integer, got {text!r}")
     if year < 1990 or year > 2100:
         raise argparse.ArgumentTypeError(f"year out of range: {year}")
     return year
 
 
 def day_type(text: str) -> int:
-    return check_day(int(text))
+    try:
+        day = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"day must be an integer, got {text!r}")
+    if not DAY_MIN <= day <= DAY_MAX:
+        raise argparse.ArgumentTypeError(f"day must be {DAY_MIN}-{DAY_MAX}, got {day}")
+    return day
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -867,7 +909,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     add_year(sub)
     sub.add_argument("day", type=day_type)
-    sub.add_argument("part", help="1, 2, 'Part 1', 'part 2', ...")
+    sub.add_argument("part", type=part_type, help="1, 2, 'Part 1', 'part 2', ...")
     sub.add_argument("answer", nargs="?", default=None, help="answer; read from stdin if omitted")
     sub.set_defaults(fn=cmd_submit)
     return ap
