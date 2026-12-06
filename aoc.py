@@ -131,7 +131,7 @@ def load_year(year: int) -> YearConfig:
 
 
 def known_years() -> list[int]:
-    years = []
+    years: list[int] = []
     for path in ROOT.glob("src/year_*"):
         if not (path / "aoc.toml").is_file():
             continue
@@ -147,7 +147,7 @@ def solver_days(cfg: YearConfig) -> list[int]:
     days_dir = cfg.dir / "days"
     if not cfg.ext or not days_dir.is_dir():
         return []
-    days = []
+    days: list[int] = []
     for path in days_dir.glob(f"day*.{cfg.ext}"):
         m = re.fullmatch(r"day(\d+)\." + re.escape(cfg.ext), path.name)
         if m:
@@ -377,13 +377,15 @@ def _retry_wait(header: str | None) -> float:
 def _request_with_retry(method: str, path: str, session: str,
                         data: bytes | None = None, attempts: int = 3):
     """Request with Retry-After backoff on 429."""
+    if attempts < 1:
+        raise ValueError("attempts must be >= 1")
     for attempt in range(attempts):
         status, body, headers = _request(method, path, session, data)
         if status != 429 or attempt == attempts - 1:
             return status, body, headers
         wait = _retry_wait(headers.get("Retry-After"))
         time.sleep(wait)
-    return status, body, headers
+    raise RuntimeError("unreachable")
 
 
 def known_answer(page: str, part: int) -> str | None:
@@ -591,14 +593,14 @@ def check_day(day: int) -> int:
 class _Node:
     __slots__ = ("attrs", "kids", "tag")
 
-    def __init__(self, tag: str, attrs: dict) -> None:
+    def __init__(self, tag: str, attrs: dict[str, str | None]) -> None:
         self.tag = tag
         self.attrs = attrs
-        self.kids: list = []
+        self.kids: list[_Node | str] = []
 
 
 class _Tree(html.parser.HTMLParser):
-    VOID = {"br", "img", "hr", "meta", "link", "input"}
+    VOID: ClassVar[frozenset[str]] = frozenset({"br", "img", "hr", "meta", "link", "input"})
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -625,7 +627,7 @@ class _Tree(html.parser.HTMLParser):
             self.stack[-1].kids.append(data)
 
 
-def _walk(node: _Node, tag: str):
+def _walk(node: _Node, tag: str) -> Iterator[_Node]:
     for kid in node.kids:
         if isinstance(kid, _Node):
             if kid.tag == tag:
@@ -633,7 +635,7 @@ def _walk(node: _Node, tag: str):
             yield from _walk(kid, tag)
 
 
-def _inline(node) -> str:
+def _inline(node: _Node | str) -> str:
     if isinstance(node, str):
         return re.sub(r"\s+", " ", node)
     tag, kids = node.tag, node.kids
@@ -655,7 +657,7 @@ def _inline(node) -> str:
     if tag == "sub":
         return f"~{inner}~"
     if tag == "a":
-        href = node.attrs.get("href", "")
+        href = node.attrs.get("href") or ""
         if href.startswith("/"):
             href = BASE + href
         return f"[{inner}]({href})"
@@ -695,7 +697,7 @@ def _inline_content(node: _Node) -> str:
     return "".join(_inline(k) for k in node.kids).strip()
 
 
-def _plain(node) -> str:
+def _plain(node: _Node | str) -> str:
     if isinstance(node, str):
         return node
     return "".join(_plain(k) for k in node.kids)
@@ -748,7 +750,7 @@ def to_markdown(page: str) -> str:
     articles = [k for k in children if isinstance(k, _Node) and k.tag == "article"]
     if not articles:
         raise ValueError("puzzle page has no <article>; the WAF served a challenge page")
-    parts = []
+    parts: list[str] = []
     pending_article: _Node | None = None
     pending_following: _Node | None = None
     looking = False
@@ -824,12 +826,12 @@ def build_parser() -> argparse.ArgumentParser:
         epilog=MANIFEST_HELP,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    sub = ap.add_subparsers(dest="cmd", metavar="command")
+    sub: Any = ap.add_subparsers(dest="cmd", metavar="command")
 
-    def add_year(p):
+    def add_year(p: argparse.ArgumentParser) -> None:
         p.add_argument("year", type=year_type)
 
-    def command(name, help_text, description, examples):
+    def command(name: str, help_text: str, description: str, examples: str) -> argparse.ArgumentParser:
         # Raw formatter so the example lines keep their layout.
         p = sub.add_parser(
             name, help=help_text, description=description, epilog=examples,
