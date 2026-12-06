@@ -22,23 +22,8 @@ func implaceValue(arr *[]Pair, val Pair, comp func(a Pair, b Pair) bool) {
 }
 
 // Replace the TODO bodies. Delete helpers you do not need.
-func day1Part1(input string) int {
-	reader := strings.NewReader(input)
-	freq := make(map[int]int)
-
-	for {
-		var value int
-		if _, err := fmt.Fscanf(reader, "%d\n", &value); err != nil {
-			break
-		}
-		count, ok := freq[value]
-		if !ok {
-			count = 0
-		}
-		freq[value] = count + 1
-	}
-
-	arr := make([]Pair, 3, 3)
+func day1Part1(freq map[int]int) int {
+	arr := make([]Pair, 3)
 
 	for value, count := range freq {
 		implaceValue(&arr, Pair{Value: value, Count: count}, func(a Pair, b Pair) bool {
@@ -57,23 +42,8 @@ func day1Part1(input string) int {
 	return mul
 }
 
-func day1Part2(input string) int {
-	reader := strings.NewReader(input)
-	freq := make(map[int]int)
-
-	for {
-		var value int
-		if _, err := fmt.Fscanf(reader, "%d\n", &value); err != nil {
-			break
-		}
-		count, ok := freq[value]
-		if !ok {
-			count = 0
-		}
-		freq[value] = count + 1
-	}
-
-	arr := make([]Pair, 3, 3)
+func day1Part2(freq map[int]int) int {
+	arr := make([]Pair, 3)
 	for i := range arr {
 		arr[i] = Pair{Value: 1, Count: int(math.Inf(1))}
 	}
@@ -95,8 +65,28 @@ func day1Part2(input string) int {
 	return mul
 }
 
+func computeCommon(input string) map[int]int {
+	reader := strings.NewReader(input)
+	freq := make(map[int]int)
+
+	for {
+		var value int
+		if _, err := fmt.Fscanf(reader, "%d\n", &value); err != nil {
+			break
+		}
+		count, ok := freq[value]
+		if !ok {
+			count = 0
+		}
+		freq[value] = count + 1
+	}
+
+	return freq
+}
+
 func Day1() {
 	input := ReadInputFile(1)
-	fmt.Println("Part 1:", day1Part1(input))
-	fmt.Println("Part 2:", day1Part2(input))
+	freq := computeCommon(input)
+	fmt.Println("Part 1:", day1Part1(freq))
+	fmt.Println("Part 2:", day1Part2(freq))
 }
