@@ -21,6 +21,7 @@ import datetime as dt
 import html.parser
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -30,8 +31,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zoneinfo
+from collections.abc import Iterator
 from pathlib import Path
-import shlex
+from typing import Any, ClassVar
 
 ROOT = Path(__file__).resolve().parent
 BASE = "https://adventofcode.com"
@@ -368,8 +370,8 @@ def _retry_wait(header: str | None) -> float:
         pass
     try:
         when = dt.datetime.strptime(header, "%a, %d %b %Y %H:%M:%S GMT").replace(
-            tzinfo=dt.timezone.utc)
-        return max(0.0, (when - dt.datetime.now(dt.timezone.utc)).total_seconds())
+            tzinfo=dt.UTC)
+        return max(0.0, (when - dt.datetime.now(dt.UTC)).total_seconds())
     except ValueError:
         return 5.0
 
