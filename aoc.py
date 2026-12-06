@@ -348,7 +348,7 @@ def resolve_session() -> str:
     if shutil.which("security"):
         proc = subprocess.run(
             ["security", "find-generic-password", "-s", "adventofcode.com", "-w"],
-            capture_output=True, text=True,
+            capture_output=True, text=True, check=False
         )
         if proc.returncode == 0 and proc.stdout.strip():
             return proc.stdout.strip()
@@ -459,7 +459,7 @@ def check_day(day: int) -> int:
 # ---------------------------------------------------------- puzzle -> markdown
 
 class _Node:
-    __slots__ = ("tag", "attrs", "kids")
+    __slots__ = ("attrs", "kids", "tag")
 
     def __init__(self, tag: str, attrs: dict) -> None:
         self.tag = tag
