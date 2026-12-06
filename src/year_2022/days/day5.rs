@@ -70,7 +70,7 @@ pub fn run() {
         for (stack, stack_crate) in line.iter().enumerate() {
             match stack_crate {
                 Some(x) => stacks[stack].push_front(*x),
-                None => {},
+                None => {}
             }
         }
     }

@@ -1,5 +1,3 @@
-
-
 #[path = "../input_reader.rs"]
 mod input_reader;
 

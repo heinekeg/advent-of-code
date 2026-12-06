@@ -32,7 +32,7 @@ fn part1(input: &str) {
             break;
         }
     }
-    println!("Part 1: {:?}", result);
+    println!("Part 1: {}", result);
 }
 
 fn part2(input: &str) {
@@ -64,7 +64,7 @@ fn part2(input: &str) {
             break;
         }
     }
-    println!("Part 2: {:?}", result);
+    println!("Part 2: {}", result);
 }
 
 pub fn run() {

@@ -1,7 +1,7 @@
 [package]
 name = "aoc-2022"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 autobins = false
 
 # Cargo auto-discovery wants src/main.rs under the manifest.

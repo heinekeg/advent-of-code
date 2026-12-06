@@ -30,7 +30,7 @@ fn part1(input: &str) {
             b.all(|x| a.contains(&x)) || a.all(|x| b.contains(&x))
         },
     );
-    println!("Part1: {:?}", result);
+    println!("Part1: {}", result);
 }
 
 fn part2(input: &str) {
@@ -40,7 +40,7 @@ fn part2(input: &str) {
             b.any(|x| a.contains(&x)) || a.any(|x| b.contains(&x))
         },
     );
-    println!("Part2: {:?}", result);
+    println!("Part2: {}", result);
 }
 
 pub fn run() {
