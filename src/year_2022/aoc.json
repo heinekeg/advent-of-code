@@ -1,0 +1,10 @@
+{
+  "lang": "rust",
+  "ext": "rs",
+  "cwd": "src/year_2022",
+  "template": "template",
+  "hint": [
+    "then add to {dir}/days/mod.rs:  mod day{day};  and  {day} => day{day}::run(),"
+  ],
+  "run": ["cargo", "run", "-q", "--", "{day}"]
+}

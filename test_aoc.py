@@ -1,4 +1,4 @@
-"""Tests for aoc.py. Stdlib unittest; no network, no real aoc.toml writes."""
+"""Tests for aoc.py. Stdlib unittest; no network, no real aoc.json writes."""
 import argparse
 import datetime as dt
 import io
@@ -64,7 +64,7 @@ class TemplateTests(unittest.TestCase):
         self.assertEqual(aoc.shlex_join(["a b", "c"]), "'a b' c")
 
     def test_template_tokens_day_padded(self):
-        cfg = aoc.YearConfig(2022, Path("src/year_2022/aoc.toml"), {"run": "./run.sh {day}"})
+        cfg = aoc.YearConfig(2022, Path("src/year_2022/aoc.json"), {"run": "./run.sh {day}"})
         tok = aoc.template_tokens(cfg, 3, "t")
         self.assertEqual(tok["{day_padded}"], "03")
 
@@ -170,7 +170,7 @@ class SolverDaysTests(unittest.TestCase):
             year_dir = Path(tmp) / "src/year_2099"
             days = year_dir / "days"
             days.mkdir(parents=True)
-            (year_dir / "aoc.toml").write_text('lang="rust"\next="rs"\nrun="{day}"\n')
+            (year_dir / "aoc.json").write_text('{"lang":"rust","ext":"rs","run":"{day}"}')
             (days / "day10.rs").write_text("")
             (days / "day2.rs").write_text("")
             (days / "day1.txt").write_text("")
@@ -181,9 +181,9 @@ class SolverDaysTests(unittest.TestCase):
     def test_known_years_skips_non_numeric(self):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "src/year_2022").mkdir(parents=True)
-            (Path(tmp) / "src/year_2022/aoc.toml").write_text('run="x"')
+            (Path(tmp) / "src/year_2022/aoc.json").write_text('{"run":"x"}')
             (Path(tmp) / "src/year_bogus").mkdir(parents=True)
-            (Path(tmp) / "src/year_bogus/aoc.toml").write_text('run="x"')
+            (Path(tmp) / "src/year_bogus/aoc.json").write_text('{"run":"x"}')
             with mock.patch.object(aoc, "ROOT", Path(tmp)):
                 self.assertEqual(aoc.known_years(), [2022])
 

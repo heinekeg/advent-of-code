@@ -1,5 +1,18 @@
+# Rust build artifacts
 /target
 /src/year_*/target
+
+# Python
 __pycache__/
-/.aoc-session
+*.py[cod]
+.venv/
+.ruff_cache/
+.pytest_cache/
+
+# Secrets / local env
 .env
+.aoc-session
+
+# OS
+.DS_Store
+

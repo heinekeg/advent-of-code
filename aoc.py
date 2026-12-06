@@ -2,7 +2,7 @@
 """Advent of Code harness.
 
 Runs one day for one year. Each year is a self-contained package with a
-manifest at src/year_<YEAR>/aoc.toml, so Rust, Go, and bash years
+manifest at src/year_<YEAR>/aoc.json, so Rust, Go, and bash years
 coexist. The harness runs a year's command from that year's own dir
 (manifest key `cwd`), so the year's code never names its own year: the
 run command takes only the day.
@@ -26,7 +26,7 @@ import shutil
 import subprocess
 import sys
 import time
-import tomllib
+import json
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -48,7 +48,7 @@ DAY_MIN, DAY_MAX = 1, 25
 # Shown by `aoc.py --help`. Documents the per-year manifest so a new year
 # is self-explanatory from the harness alone.
 MANIFEST_HELP = """\
-Year manifest: src/year_<YEAR>/aoc.toml (TOML). Required: run.
+Year manifest: src/year_<YEAR>/aoc.json (JSON). Required: run.
 
   lang      Free label. Shown by `list`.
   ext       Solver source extension, e.g. "rs". Drives `list`, `--all`,
@@ -85,7 +85,7 @@ Example, a Go module year (run from the year dir):
 # ---------------------------------------------------------------- year config
 
 class YearConfig:
-    """One year's manifest: src/year_<year>/aoc.toml."""
+    """One year's manifest: src/year_<year>/aoc.json."""
 
     def __init__(self, year: int, manifest: Path, data: dict) -> None:
         self.year = year
@@ -120,7 +120,7 @@ def year_dir(year: int) -> Path:
 
 
 def load_year(year: int) -> YearConfig:
-    manifest = year_dir(year) / "aoc.toml"
+    manifest = year_dir(year) / "aoc.json"
     if not manifest.is_file():
         known = ", ".join(str(y) for y in known_years()) or "none"
         raise SystemExit(
@@ -128,14 +128,14 @@ def load_year(year: int) -> YearConfig:
             f"years with a manifest: {known}\n"
             f"create it: see aoc.py --help"
         )
-    with manifest.open("rb") as fh:
-        return YearConfig(year, manifest, tomllib.load(fh))
+    with manifest.open() as fh:
+        return YearConfig(year, manifest, json.load(fh))
 
 
 def known_years() -> list[int]:
     years: list[int] = []
     for path in ROOT.glob("src/year_*"):
-        if not (path / "aoc.toml").is_file():
+        if not (path / "aoc.json").is_file():
             continue
         try:
             years.append(int(path.name.removeprefix("year_")))
@@ -820,7 +820,7 @@ def build_parser() -> argparse.ArgumentParser:
         description=(
             "Advent of Code harness.\n\n"
             "Each year is a self-contained package declared in "
-            "src/year_<YEAR>/aoc.toml, so Rust, Go, and bash years coexist. A "
+            "src/year_<YEAR>/aoc.json, so Rust, Go, and bash years coexist. A "
             "year's command runs from that year's own dir, so the code names "
             "only the day, never the year.\n\n"
             "Run 'aoc.py <command> --help' for a command's options."

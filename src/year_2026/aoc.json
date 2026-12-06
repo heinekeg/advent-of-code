@@ -1,0 +1,10 @@
+{
+  "lang": "go",
+  "ext": "go",
+  "cwd": "src/year_2026",
+  "template": "template",
+  "hint": [
+    "then add to {dir}/days/days.go:  case {day}:"
+  ],
+  "run": ["go", "run", ".", "{day}"]
+}
