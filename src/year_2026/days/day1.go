@@ -74,11 +74,7 @@ func computeCommon(input string) map[int]int {
 		if _, err := fmt.Fscanf(reader, "%d\n", &value); err != nil {
 			break
 		}
-		count, ok := freq[value]
-		if !ok {
-			count = 0
-		}
-		freq[value] = count + 1
+		freq[value]++
 	}
 
 	return freq
