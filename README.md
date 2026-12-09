@@ -10,7 +10,7 @@ whatever command the year's manifest declares.
 ```
 aoc.py                  the harness
 test_aoc.py             harness tests
-Makefile                test, lint, check, run, list
+justfile                test, lint, check, run, list, new, fetch, submit
 Cargo.toml              virtual workspace: groups the Rust years only
 src/year_<YEAR>/        one self-contained package per year
   aoc.json              year manifest
@@ -33,15 +33,24 @@ src/year_<YEAR>/        one self-contained package per year
 `aoc.py --help` prints the full command list. Every command takes
 `--help` too.
 
-## Make targets
+## just recipes
 
-| Target | Does |
+`YEAR` defaults to 2026. Override it: `YEAR=2022 just run 4`.
+
+| Recipe | Does |
 |---|---|
-| `make test` | run the harness tests (`python3 -m unittest test_aoc`) |
-| `make lint` | compile `aoc.py` and `test_aoc.py` |
-| `make check` | lint then test |
-| `make run DAY=4` | `./aoc.py run 2022 4` |
-| `make list` | list years |
+| `just test` | run the harness tests (`python3 -m unittest test_aoc`) |
+| `just lint` | compile `aoc.py` and `test_aoc.py` |
+| `just check` | lint then test |
+| `just run 4` | `./aoc.py run $YEAR 4` |
+| `just list` | list years |
+| `just new 4` | `./aoc.py new $YEAR 4` |
+| `just fetch 4` | `./aoc.py fetch $YEAR 4` |
+| `just fetch 4 --force` | same, overwriting existing files |
+| `just fetch-through 10` | `./aoc.py fetch $YEAR --through 10` |
+| `just submit 1 1 [64929]` | `./aoc.py submit $YEAR 1 1 ...` |
+
+`just --list` prints the recipes with their comments.
 
 ## Years
 
