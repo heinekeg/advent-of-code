@@ -10,6 +10,8 @@ func Run(day int) {
 		Day1()
 	case 2:
 		Day2()
+	case 3:
+		Day3()
 	default:
 		fmt.Println("no solver for day", day)
 	}
